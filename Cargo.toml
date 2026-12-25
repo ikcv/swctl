@@ -1,0 +1,11 @@
+[package]
+name = "swctl"
+version = "0.2.0"
+description = "拓轩交换机 KT-NOS 命令行查询工具"
+repository = "https://github.com/ikcv/swctl"
+edition = "2021"
+
+[profile.release]
+strip = true
+opt-level = "s"
+panic = "abort"

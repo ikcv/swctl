@@ -1,0 +1,8 @@
+/target
+/dist
+.DS_Store
+.env
+.env.*
+!.env.example
+known_hosts
+known_hosts.*
