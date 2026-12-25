@@ -2,6 +2,8 @@
 
 通过 SSH 一次登录拓轩 KT-NOS 交换机，按顺序执行多条查询，分组显示结果后自动断开。适合现场核对管理 IP、VLAN、端口和链路聚合状态。
 
+[下载](#下载) · [第一次连接](#第一次连接) · [多命令写法](#多命令写法) · [程序架构拓扑图](#程序架构拓扑图)
+
 ```sh
 swctl "show ip int" "show vlan"
 ```
@@ -18,6 +20,36 @@ IP Address         I/F        I/F Status Type    Status    Roles
 VID  VLAN Name        Untagged Ports              Tagged Ports                Type
 1    default          gi1-8                                                  Default
 ```
+
+## 程序架构拓扑图
+
+以 `swctl "show ip int" "show vlan"` 为例，两条命令共用一个 OpenSSH 子进程和一条 SSH 连接。交换机返回第一条查询的结果并再次显示命令提示符后，swctl 才发送第二条。
+
+```mermaid
+flowchart TB
+    subgraph local["操作电脑 · Windows / macOS / Linux"]
+        args["命令行参数或标准输入"] --> parser
+        config["当前目录 .env<br/>文件不存在时读取环境变量"] --> main
+        subgraph rust["swctl · Rust 进程"]
+            parser["commands.rs<br/>拆分并校验命令"] -->|有序命令列表| session
+            main["main.rs<br/>加载配置并管理子进程"] -->|登录信息和超时设置| session
+            reader["读取线程"] -->|消息通道| session["terminal.rs<br/>识别提示符、处理分页、逐条查询"]
+        end
+        main -.->|启动与关闭| ssh["系统 OpenSSH 客户端"]
+        keys["known_hosts"] -.->|校验主机密钥| ssh
+        session -->|写入子进程标准输入| ssh
+        ssh -->|读取子进程标准输出| reader
+        session -->|查询结果| out["标准输出 stdout"]
+        session -->|执行失败| err["标准错误 stderr"]
+    end
+    subgraph device["拓轩交换机 · KT-NOS"]
+        server["SSH 服务"] <--> cli["设备 CLI<br/>登录认证与命令执行"]
+    end
+    ssh <-->|SSH 加密连接 · 默认 TCP 22| server
+```
+
+- **登录**。OpenSSH 校验主机密钥并建立会话。swctl 等待设备 CLI 的 `Username:` 和 `Password:` 提示，再分别发送用户名和密码。密码不会出现在 SSH 命令行参数中。
+- **查询**。swctl 根据设备回显决定何时翻页、输出结果或发送下一条命令，无需固定延时。遇到已识别的错误会停止本批查询，已输出的结果仍然保留。
 
 ## 下载
 
